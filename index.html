@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grok Auth → CPA Converter</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --yellow: #d29922;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .container {
+    width: 100%;
+    max-width: 640px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 32px;
+  }
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+  textarea {
+    width: 100%;
+    height: 160px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 12px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 13px;
+    resize: vertical;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--accent); }
+  .file-area {
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    text-align: center;
+    margin: 12px 0 20px;
+    cursor: pointer;
+    transition: border-color .2s;
+  }
+  .file-area:hover, .file-area.drag { border-color: var(--accent); }
+  .file-area p { color: var(--muted); font-size: 14px; }
+  .file-area .icon { font-size: 32px; margin-bottom: 8px; }
+  .or { text-align: center; color: var(--muted); font-size: 13px; margin: 16px 0; }
+  .result {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-top: 20px;
+    display: none;
+  }
+  .result.show { display: block; }
+  .result .row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    font-size: 14px;
+  }
+  .result .label { color: var(--muted); }
+  .result .value { font-weight: 500; }
+  .result .value.good { color: var(--green); }
+  .result .value.warn { color: var(--yellow); }
+  .result .value.bad { color: var(--red); }
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  button {
+    flex: 1;
+    padding: 10px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 14px;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  button:hover { background: #21262d; }
+  button.primary {
+    background: #238636;
+    border-color: #238636;
+    color: #fff;
+  }
+  button.primary:hover { background: #2ea043; }
+  .error {
+    background: rgba(248,81,73,0.1);
+    border: 1px solid var(--red);
+    border-radius: 8px;
+    padding: 12px;
+    margin-top: 16px;
+    color: var(--red);
+    font-size: 14px;
+    display: none;
+  }
+  .error.show { display: block; }
+  .footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 24px;
+  }
+  .footer a { color: var(--accent); text-decoration: none; }
+  .footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🔑 Grok Auth → CPA Converter</h1>
+  <p class="subtitle">Extract xAI Grok CLI OAuth session and convert to CLIProxyAPI format</p>
+
+  <div class="file-area" id="dropZone">
+    <div class="icon">📂</div>
+    <p>Drop <code>auth.json</code> here or click to browse</p>
+    <p style="font-size:12px;margin-top:4px;">(~/.grok/auth.json from Grok CLI)</p>
+    <input type="file" id="fileInput" accept=".json" hidden>
+  </div>
+
+  <div class="or">— or paste below —</div>
+
+  <textarea id="jsonInput" placeholder='Paste contents of ~/.grok/auth.json here...'></textarea>
+
+  <div class="error" id="error"></div>
+
+  <div class="result" id="result">
+    <div class="row"><span class="label">Email</span><span class="value" id="rEmail">—</span></div>
+    <div class="row"><span class="label">User ID</span><span class="value" id="rSub">—</span></div>
+    <div class="row"><span class="label">Expires</span><span class="value" id="rExpires">—</span></div>
+    <div class="row"><span class="label">TTL</span><span class="value" id="rTTL">—</span></div>
+    <div class="row"><span class="label">Refresh Token</span><span class="value" id="rRefresh">—</span></div>
+    <div class="btn-row">
+      <button class="primary" onclick="downloadCPA()">⬇ Download CPA JSON</button>
+      <button onclick="copyCPA()">📋 Copy</button>
+    </div>
+  </div>
+
+  <div class="footer">
+    <a href="https://github.com/Rast53/codex-auth-converter" target="_blank">codex-auth-converter</a> &nbsp;·&nbsp;
+    tokens never leave your browser
+  </div>
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const jsonInput = document.getElementById('jsonInput');
+const errorDiv = document.getElementById('error');
+const resultDiv = document.getElementById('result');
+let cpaData = null;
+let cpaEmail = '';
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if (file) processFile(file);
+});
+fileInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (file) processFile(file);
+});
+jsonInput.addEventListener('input', () => {
+  if (jsonInput.value.trim()) processJSON(jsonInput.value);
+});
+
+function processFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => { jsonInput.value = e.target.result; processJSON(e.target.result); };
+  reader.readAsText(file);
+}
+
+function processJSON(raw) {
+  hideError();
+  hideResult();
+  try {
+    const data = JSON.parse(raw);
+    const entry = Object.values(data)[0];
+    let val;
+    if (typeof entry === 'string' && entry.startsWith('{')) {
+      val = JSON.parse(entry.replace(/'/g, '"'));
+    } else {
+      val = entry;
+    }
+
+    if (!val.key) throw new Error('Missing "key" field — is this a valid Grok CLI auth.json?');
+    if (!val.email) throw new Error('Missing "email" field');
+
+    const now = new Date();
+    const expiresAt = new Date(val.expires_at || 0);
+    const ttlMin = Math.round((expiresAt - now) / 60000);
+    const ttlStr = ttlMin > 0
+      ? `${Math.floor(ttlMin/60)}h ${ttlMin%60}m`
+      : 'EXPIRED';
+    const ttlClass = ttlMin > 60 ? 'good' : ttlMin > 0 ? 'warn' : 'bad';
+    const hasRefresh = val.refresh_token && val.refresh_token.length > 10;
+
+    document.getElementById('rEmail').textContent = val.email;
+    document.getElementById('rSub').textContent = val.user_id || 'N/A';
+    document.getElementById('rExpires').textContent = val.expires_at || 'N/A';
+    document.getElementById('rTTL').textContent = ttlStr;
+    document.getElementById('rTTL').className = 'value ' + ttlClass;
+    document.getElementById('rRefresh').textContent = hasRefresh ? '✓ Present' : '✗ Missing';
+    document.getElementById('rRefresh').className = 'value ' + (hasRefresh ? 'good' : 'bad');
+
+    // Build CPA format
+    const expiresClean = expiresAt.toISOString().replace(/\.\d+Z$/, 'Z');
+    const nowClean = now.toISOString().replace(/\.\d+Z$/, 'Z');
+    const expiresIn = Math.max(0, Math.round((expiresAt - now) / 1000));
+
+    cpaData = {
+      type: "xai",
+      auth_kind: "oauth",
+      email: val.email,
+      access_token: val.key,
+      refresh_token: val.refresh_token || "",
+      id_token: val.key,
+      sub: val.user_id || "",
+      token_endpoint: "https://auth.x.ai/oauth2/token",
+      token_type: "Bearer",
+      base_url: "https://api.x.ai/v1",
+      proxy_url: "http://89.127.199.57:8888",
+      expired: expiresClean,
+      expires_in: expiresIn,
+      last_refresh: nowClean,
+      disabled: false
+    };
+
+    const safe = val.email.replace(/[@.]/g, '-');
+    cpaEmail = `xai-${safe}.json`;
+
+    resultDiv.classList.add('show');
+  } catch (e) {
+    showError(e.message || 'Invalid JSON');
+  }
+}
+
+function downloadCPA() {
+  if (!cpaData) return;
+  const blob = new Blob([JSON.stringify(cpaData, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = cpaEmail;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function copyCPA() {
+  if (!cpaData) return;
+  navigator.clipboard.writeText(JSON.stringify(cpaData, null, 2))
+    .then(() => {
+      const btn = event.target;
+      const orig = btn.textContent;
+      btn.textContent = '✓ Copied!';
+      setTimeout(() => btn.textContent = orig, 1500);
+    })
+    .catch(() => showError('Failed to copy'));
+}
+
+function showError(msg) {
+  errorDiv.textContent = msg;
+  errorDiv.classList.add('show');
+}
+
+function hideError() {
+  errorDiv.classList.remove('show');
+}
+
+function hideResult() {
+  resultDiv.classList.remove('show');
+  cpaData = null;
+}
+</script>
+</body>
+</html>
